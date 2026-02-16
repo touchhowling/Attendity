@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Management - Attendency</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+</head>
+
+<body>
+    <div class="container">
+        <div class="nav-header">
+            <h1 class="nav-title">👥 Student Management</h1>
+            <button class="btn btn-secondary" onclick="window.location.href='index.html'">← Back Home</button>
+        </div>
+
+        <div class="main-grid">
+            <!-- Add Student Form -->
+            <div class="card">
+                <h2>Add New Student</h2>
+                <form id="add-student-form">
+                    <div class="form-group">
+                        <label class="form-label">Full Name *</label>
+                        <input type="text" id="student-name" class="form-input" required placeholder="John Doe">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Roll Number *</label>
+                        <input type="text" id="roll-number" class="form-input" required placeholder="CS001">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Class *</label>
+                        <input type="text" id="class-name" class="form-input" required placeholder="Grade 10-A">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Date of Birth *</label>
+                        <input type="date" id="dob" class="form-input" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Student Photo *</label>
+                        <div class="file-input-wrapper">
+                            <label for="student-photo" class="file-input-label">
+                                <span>📸</span>
+                                <span id="photo-label">Choose Photo</span>
+                            </label>
+                            <input type="file" id="student-photo" class="file-input" accept="image/*" required>
+                        </div>
+                        <div id="photo-preview" class="image-preview-container mt-sm" style="display: none;"></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">
+                        Add Student
+                    </button>
+                </form>
+            </div>
+
+            <!-- Model Status -->
+            <div class="card">
+                <h2>System Status</h2>
+                <div id="model-status">
+                    <div class="alert alert-warning">Initializing face recognition...</div>
+                </div>
+                <div id="db-status" class="mt-sm">
+                    <div class="alert alert-warning">Initializing database...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Students List -->
+        <h2 class="mt-lg mb-md">📋 Registered Students</h2>
+        <div id="students-list" class="results-container">
+            <div class="text-center text-muted" style="grid-column: 1 / -1;">No students registered yet</div>
+        </div>
+    </div>
+
+    <script src="js/db.js"></script>
+    <script src="js/face-recognition.js"></script>
+    <script>
+        let modelsLoaded = false;
+        let dbReady = false;
+
+        // Initialize on load
+        window.addEventListener('load', async () => {
+            // Initialize database
+            try {
+                await initDB();
+                document.getElementById('db-status').innerHTML =
+                    '<div class="alert alert-success">✓ Database ready</div>';
+                dbReady = true;
+            } catch (error) {
+                document.getElementById('db-status').innerHTML =
+                    `<div class="alert alert-error">Database error: ${error.message}</div>`;
+            }
+
+            // Initialize face-api
+            try {
+                await initializeFaceModels();
+                document.getElementById('model-status').innerHTML =
+                    '<div class="alert alert-success">✓ Face recognition ready</div>';
+                modelsLoaded = true;
+            } catch (error) {
+                document.getElementById('model-status').innerHTML =
+                    `<div class="alert alert-error">Model loading error: ${error.message}</div>`;
+            }
+
+            // Load existing students
+            loadStudents();
+        });
+
+        // Photo preview with face detection
+        document.getElementById('student-photo').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const preview = document.getElementById('photo-preview');
+            const label = document.getElementById('photo-label');
+
+            preview.style.display = 'block';
+            preview.innerHTML = '<div class="loading"></div> Detecting face...';
+
+            try {
+                if (!modelsLoaded) {
+                    throw new Error('Face recognition models not loaded yet');
+                }
+
+                const img = await loadImageFromFile(file);
+                const detection = await detectSingleFace(img);
+
+                if (!detection) {
+                    preview.innerHTML = '<div class="alert alert-error">⚠️ No face detected! Please use a clear photo with one face.</div>';
+                    label.textContent = 'Choose Photo';
+                    return;
+                }
+
+                // Show preview with face box
+                preview.innerHTML = '';
+                img.style.maxWidth = '100%';
+                img.style.borderRadius = 'var(--radius-md)';
+                preview.appendChild(img);
+
+                const canvas = faceapi.createCanvasFromMedia(img);
+                canvas.style.maxWidth = '100%';
+                canvas.style.borderRadius = 'var(--radius-md)';
+                faceapi.matchDimensions(canvas, img);
+                const resized = faceapi.resizeResults(detection, img);
+                faceapi.draw.drawDetections(canvas, resized);
+                preview.appendChild(canvas);
+
+                label.textContent = file.name;
+            } catch (error) {
+                preview.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
+                label.textContent = 'Choose Photo';
+            }
+        });
+
+        // Handle form submission
+        document.getElementById('add-student-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!modelsLoaded || !dbReady) {
+                alert('System not ready yet. Please wait...');
+                return;
+            }
+
+            const photoInput = document.getElementById('student-photo');
+            if (!photoInput.files[0]) {
+                alert('Please select a photo');
+                return;
+            }
+
+            const btn = e.target.querySelector('button[type="submit"]');
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+
+            try {
+                // Extract face descriptor
+                const faceData = await extractFaceDescriptor(photoInput.files[0]);
+
+                // Create student object
+                const student = {
+                    name: document.getElementById('student-name').value,
+                    rollNumber: document.getElementById('roll-number').value,
+                    className: document.getElementById('class-name').value,
+                    dob: document.getElementById('dob').value,
+                    faceDescriptor: faceData.descriptor,
+                    photoURL: faceData.croppedFaceDataURL,
+                    confidence: faceData.confidence,
+                    createdAt: new Date().toISOString()
+                };
+
+                // Save to database
+                await addStudent(student);
+
+                // Reset form
+                e.target.reset();
+                document.getElementById('photo-preview').style.display = 'none';
+                document.getElementById('photo-label').textContent = 'Choose Photo';
+
+                // Show success
+                alert('✓ Student added successfully!');
+
+                // Reload students list
+                loadStudents();
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Add Student';
+            }
+        });
+
+        // Load and display students
+        async function loadStudents() {
+            const listContainer = document.getElementById('students-list');
+
+            try {
+                const students = await getAllStudents();
+
+                if (students.length === 0) {
+                    listContainer.innerHTML = '<div class="text-center text-muted" style="grid-column: 1 / -1;">No students registered yet</div>';
+                    return;
+                }
+
+                listContainer.innerHTML = students.map(student => `
+                    <div class="card">
+                        <img src="${student.photoURL}" alt="${student.name}" style="width: 100%; height: 200px; object-fit: cover; border-radius: var(--radius-md); margin-bottom: var(--spacing-sm);">
+                        <h3 style="margin-bottom: var(--spacing-xs);">${student.name}</h3>
+                        <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--spacing-xs);">
+                            Roll: ${student.rollNumber}<br>
+                            Class: ${student.className}<br>
+                            DOB: ${new Date(student.dob).toLocaleDateString()}
+                        </p>
+                        <button class="btn btn-error" style="width: 100%; margin-top: var(--spacing-sm);" onclick="deleteStudentById(${student.id})">
+                            Delete
+                        </button>
+                    </div>
+                `).join('');
+            } catch (error) {
+                listContainer.innerHTML = `<div class="alert alert-error" style="grid-column: 1 / -1;">${error.message}</div>`;
+            }
+        }
+
+        async function deleteStudentById(id) {
+            if (!confirm('Are you sure you want to delete this student?')) return;
+
+            try {
+                await deleteStudent(id);
+                alert('Student deleted successfully');
+                loadStudents();
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+    </script>
+</body>
+
+</html>

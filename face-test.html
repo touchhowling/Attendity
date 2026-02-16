@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Recognition Testing - Attendency</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+</head>
+
+<body>
+    <div class="container">
+        <div class="nav-header">
+            <h1 class="nav-title">🧪 Face Recognition Testing</h1>
+            <button class="btn btn-secondary" onclick="window.location.href='index.html'">← Back Home</button>
+        </div>
+
+        <div class="card mb-lg">
+            <h2>Model Status</h2>
+            <div id="model-status">
+                <div class="alert alert-warning">
+                    <strong>Loading models...</strong> Please wait while we load the face recognition models.
+                </div>
+            </div>
+        </div>
+
+        <div class="main-grid">
+            <!-- Test 1: Face Detection -->
+            <div class="card">
+                <h2>Test 1: Face Detection</h2>
+                <p class="text-muted mb-md">Upload an image to detect faces</p>
+
+                <div class="file-input-wrapper">
+                    <label for="detection-input" class="file-input-label">
+                        <span>📷</span>
+                        <span>Choose Image</span>
+                    </label>
+                    <input type="file" id="detection-input" class="file-input" accept="image/*">
+                </div>
+
+                <div id="detection-preview" class="image-preview-container" style="display: none;"></div>
+
+                <div id="detection-results" class="mt-md" style="display: none;"></div>
+            </div>
+
+            <!-- Test 2: Face Recognition (Matching) -->
+            <div class="card">
+                <h2>Test 2: Face Matching</h2>
+                <p class="text-muted mb-md">Compare two images to test recognition accuracy</p>
+
+                <div class="mb-md">
+                    <label class="form-label">Reference Image</label>
+                    <div class="file-input-wrapper">
+                        <label for="reference-input" class="file-input-label">
+                            <span>📷</span>
+                            <span>Choose Reference</span>
+                        </label>
+                        <input type="file" id="reference-input" class="file-input" accept="image/*">
+                    </div>
+                    <div id="reference-preview" class="image-preview-container mt-sm" style="display: none;"></div>
+                </div>
+
+                <div class="mb-md">
+                    <label class="form-label">Test Image</label>
+                    <div class="file-input-wrapper">
+                        <label for="test-input" class="file-input-label">
+                            <span>📷</span>
+                            <span>Choose Test Image</span>
+                        </label>
+                        <input type="file" id="test-input" class="file-input" accept="image/*">
+                    </div>
+                    <div id="test-preview" class="image-preview-container mt-sm" style="display: none;"></div>
+                </div>
+
+                <button id="compare-btn" class="btn btn-primary" style="width: 100%; display: none;"
+                    onclick="compareFaces()">
+                    Compare Faces
+                </button>
+
+                <div id="match-results" class="mt-md" style="display: none;"></div>
+            </div>
+        </div>
+
+        <!-- Statistics Section -->
+        <div id="statistics" style="display: none;">
+            <h2 class="mt-lg mb-md">Testing Statistics</h2>
+            <div class="results-container">
+                <div class="stat-card">
+                    <div class="stat-value" id="total-tests">0</div>
+                    <div class="stat-label">Total Tests</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="faces-detected">0</div>
+                    <div class="stat-label">Faces Detected</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="avg-confidence">0%</div>
+                    <div class="stat-label">Avg Confidence</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/face-recognition.js"></script>
+    <script>
+        let referenceDescriptor = null;
+        let testDescriptor = null;
+        let stats = {
+            totalTests: 0,
+            facesDetected: 0,
+            totalConfidence: 0
+        };
+
+        // Initialize face-api.js
+        async function initializeFaceAPI() {
+            try {
+                const modelStatus = document.getElementById('model-status');
+
+                // Load models from CDN
+                const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model';
+
+                modelStatus.innerHTML = '<div class="alert alert-warning">Loading SSD MobileNet model...</div>';
+                await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+
+                modelStatus.innerHTML = '<div class="alert alert-warning">Loading FaceLandmark model...</div>';
+                await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+
+                modelStatus.innerHTML = '<div class="alert alert-warning">Loading FaceRecognition model...</div>';
+                await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+
+                modelStatus.innerHTML = '<div class="alert alert-success"><strong>✓ Models loaded successfully!</strong> You can now start testing.</div>';
+
+                console.log('Face-api.js models loaded successfully');
+            } catch (error) {
+                console.error('Error loading models:', error);
+                document.getElementById('model-status').innerHTML =
+                    `<div class="alert alert-error"><strong>Error loading models:</strong> ${error.message}</div>`;
+            }
+        }
+
+        // Test 1: Face Detection
+        document.getElementById('detection-input').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const preview = document.getElementById('detection-preview');
+            const results = document.getElementById('detection-results');
+
+            preview.style.display = 'block';
+            preview.innerHTML = '<div class="loading"></div> Processing...';
+
+            try {
+                const img = await loadImage(file);
+                const detections = await faceapi
+                    .detectAllFaces(img)
+                    .withFaceLandmarks()
+                    .withFaceDescriptors();
+
+                // Display image with bounding boxes
+                const canvas = faceapi.createCanvasFromMedia(img);
+                canvas.style.maxWidth = '100%';
+                canvas.style.borderRadius = 'var(--radius-md)';
+
+                faceapi.matchDimensions(canvas, img);
+                const resizedDetections = faceapi.resizeResults(detections, img);
+                faceapi.draw.drawDetections(canvas, resizedDetections);
+                faceapi.draw.drawFaceLandmarks(canvas, resizedDetections);
+
+                preview.innerHTML = '';
+                preview.appendChild(img);
+                preview.appendChild(canvas);
+
+                // Show results
+                results.style.display = 'block';
+                if (detections.length > 0) {
+                    const confidence = (detections[0].detection.score * 100).toFixed(1);
+                    results.innerHTML = `
+                        <div class="alert alert-success">
+                            <strong>✓ ${detections.length} face(s) detected!</strong><br>
+                            Confidence: ${confidence}%<br>
+                            Descriptor dimension: ${detections[0].descriptor.length}D
+                        </div>
+                    `;
+                    updateStats(detections.length, parseFloat(confidence));
+                } else {
+                    results.innerHTML = `
+                        <div class="alert alert-error">
+                            <strong>No faces detected.</strong> Try a different image with a clear face.
+                        </div>
+                    `;
+                    updateStats(0, 0);
+                }
+            } catch (error) {
+                preview.innerHTML = '';
+                results.innerHTML = `
+                    <div class="alert alert-error">
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+            }
+        });
+
+        // Test 2: Face Matching - Reference Image
+        document.getElementById('reference-input').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const preview = document.getElementById('reference-preview');
+            preview.style.display = 'block';
+            preview.innerHTML = '<div class="loading"></div> Processing...';
+
+            try {
+                const img = await loadImage(file);
+                const detection = await faceapi
+                    .detectSingleFace(img)
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+
+                if (detection) {
+                    referenceDescriptor = detection.descriptor;
+                    preview.innerHTML = '';
+                    img.style.maxWidth = '100%';
+                    img.style.borderRadius = 'var(--radius-md)';
+                    preview.appendChild(img);
+
+                    const canvas = faceapi.createCanvasFromMedia(img);
+                    canvas.style.maxWidth = '100%';
+                    canvas.style.borderRadius = 'var(--radius-md)';
+                    faceapi.matchDimensions(canvas, img);
+                    const resized = faceapi.resizeResults(detection, img);
+                    faceapi.draw.drawDetections(canvas, resized);
+                    preview.appendChild(canvas);
+
+                    checkCompareButton();
+                } else {
+                    preview.innerHTML = '<div class="alert alert-error">No face detected in reference image</div>';
+                    referenceDescriptor = null;
+                }
+            } catch (error) {
+                preview.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
+                referenceDescriptor = null;
+            }
+        });
+
+        // Test 2: Face Matching - Test Image
+        document.getElementById('test-input').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const preview = document.getElementById('test-preview');
+            preview.style.display = 'block';
+            preview.innerHTML = '<div class="loading"></div> Processing...';
+
+            try {
+                const img = await loadImage(file);
+                const detection = await faceapi
+                    .detectSingleFace(img)
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+
+                if (detection) {
+                    testDescriptor = detection.descriptor;
+                    preview.innerHTML = '';
+                    img.style.maxWidth = '100%';
+                    img.style.borderRadius = 'var(--radius-md)';
+                    preview.appendChild(img);
+
+                    const canvas = faceapi.createCanvasFromMedia(img);
+                    canvas.style.maxWidth = '100%';
+                    canvas.style.borderRadius = 'var(--radius-md)';
+                    faceapi.matchDimensions(canvas, img);
+                    const resized = faceapi.resizeResults(detection, img);
+                    faceapi.draw.drawDetections(canvas, resized);
+                    preview.appendChild(canvas);
+
+                    checkCompareButton();
+                } else {
+                    preview.innerHTML = '<div class="alert alert-error">No face detected in test image</div>';
+                    testDescriptor = null;
+                }
+            } catch (error) {
+                preview.innerHTML = `<div class="alert alert-error">${error.message}</div>`;
+                testDescriptor = null;
+            }
+        });
+
+        function checkCompareButton() {
+            const btn = document.getElementById('compare-btn');
+            if (referenceDescriptor && testDescriptor) {
+                btn.style.display = 'block';
+            }
+        }
+
+        async function compareFaces() {
+            const resultsDiv = document.getElementById('match-results');
+            resultsDiv.style.display = 'block';
+
+            // Calculate Euclidean distance
+            const distance = faceapi.euclideanDistance(referenceDescriptor, testDescriptor);
+            const threshold = 0.6; // Standard threshold for face-api.js
+            const isMatch = distance < threshold;
+            const similarity = Math.max(0, (1 - distance) * 100);
+
+            resultsDiv.innerHTML = `
+                <div class="alert ${isMatch ? 'alert-success' : 'alert-error'}">
+                    <strong>${isMatch ? '✓ MATCH!' : '✗ NO MATCH'}</strong><br>
+                    Distance: ${distance.toFixed(4)}<br>
+                    Similarity: ${similarity.toFixed(1)}%<br>
+                    Threshold: ${threshold}<br>
+                    ${isMatch ? 'These appear to be the same person!' : 'These appear to be different people.'}
+                </div>
+            `;
+        }
+
+        function loadImage(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = reject;
+                img.src = URL.createObjectURL(file);
+            });
+        }
+
+        function updateStats(facesCount, confidence) {
+            stats.totalTests++;
+            stats.facesDetected += facesCount;
+            if (confidence > 0) {
+                stats.totalConfidence += confidence;
+            }
+
+            document.getElementById('statistics').style.display = 'block';
+            document.getElementById('total-tests').textContent = stats.totalTests;
+            document.getElementById('faces-detected').textContent = stats.facesDetected;
+
+            const avgConf = stats.totalConfidence / Math.max(stats.totalTests, 1);
+            document.getElementById('avg-confidence').textContent = avgConf.toFixed(1) + '%';
+        }
+
+        // Initialize on page load
+        window.addEventListener('load', initializeFaceAPI);
+    </script>
+</body>
+
+</html>

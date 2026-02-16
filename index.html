@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendency - AI-Powered Attendance Management</title>
+    <meta name="description" content="AI-powered attendance management system with face recognition for teachers">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header class="hero">
+            <div class="hero-content">
+                <h1 class="logo-text">
+                    <span class="gradient-text">Attendency</span>
+                </h1>
+                <p class="tagline">AI-Powered Attendance Management with Face Recognition</p>
+                <div class="feature-badges">
+                    <span class="badge">🤖 Smart Detection</span>
+                    <span class="badge">⚡ Real-time Processing</span>
+                    <span class="badge">📊 Analytics</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-grid">
+            <div class="card nav-card" id="test-card">
+                <div class="card-icon">🧪</div>
+                <h2>Face Recognition Testing</h2>
+                <p>Test and validate face detection accuracy with sample images</p>
+                <button class="btn btn-primary" onclick="navigateTo('face-test.html')">
+                    Start Testing
+                    <span class="btn-arrow">→</span>
+                </button>
+            </div>
+
+            <div class="card nav-card" id="students-card">
+                <div class="card-icon">👥</div>
+                <h2>Student Management</h2>
+                <p>Register students with photos and manage their profiles</p>
+                <button class="btn btn-primary" onclick="navigateTo('students.html')">
+                    Manage Students
+                    <span class="btn-arrow">→</span>
+                </button>
+            </div>
+
+            <div class="card nav-card" id="attendance-card">
+                <div class="card-icon">✅</div>
+                <h2>Mark Attendance</h2>
+                <p>Upload classroom photos or videos for automatic attendance</p>
+                <button class="btn btn-primary" onclick="navigateTo('attendance.html')">
+                    Mark Attendance
+                    <span class="btn-arrow">→</span>
+                </button>
+            </div>
+
+            <div class="card nav-card" id="reports-card">
+                <div class="card-icon">📈</div>
+                <h2>Reports & Analytics</h2>
+                <p>View attendance records class-wise, date-wise, or student-wise</p>
+                <button class="btn btn-primary" onclick="navigateTo('reports.html')">
+                    View Reports
+                    <span class="btn-arrow">→</span>
+                </button>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <p>Built with face-api.js • Powered by AI • Made for Teachers</p>
+        </footer>
+    </div>
+
+    <script>
+        function navigateTo(page) {
+            window.location.href = page;
+        }
+
+        // Add entrance animations
+        document.addEventListener('DOMContentLoaded', () => {
+            const cards = document.querySelectorAll('.nav-card');
+            cards.forEach((card, index) => {
+                card.style.opacity = '0';
+                card.style.transform = 'translateY(20px)';
+                setTimeout(() => {
+                    card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+                    card.style.opacity = '1';
+                    card.style.transform = 'translateY(0)';
+                }, 100 * index);
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports - Attendency</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="container">
+        <div class="nav-header">
+            <h1 class="nav-title">📈 Attendance Reports</h1>
+            <button class="btn btn-secondary" onclick="window.location.href='index.html'">← Back Home</button>
+        </div>
+
+        <div class="card mb-lg">
+            <h2>Report Type</h2>
+            <div style="display: flex; gap: var(--spacing-sm); flex-wrap: wrap;">
+                <button class="btn btn-primary" onclick="showClassWiseReport()">Class-wise</button>
+                <button class="btn btn-primary" onclick="showDateWiseReport()">Date-wise</button>
+                <button class="btn btn-primary" onclick="showStudentWiseReport()">Student-wise</button>
+            </div>
+        </div>
+
+        <div id="filter-section" class="card mb-lg" style="display: none;">
+            <h3 id="filter-title">Filters</h3>
+            <div id="filter-controls"></div>
+        </div>
+
+        <div id="report-results" style="display: none;">
+            <h2 class="mb-md">Report Results</h2>
+            <div id="report-content"></div>
+        </div>
+    </div>
+
+    <script src="js/db.js"></script>
+    <script>
+        window.addEventListener('load', async () => {
+            try {
+                await initDB();
+                console.log('Database ready');
+            } catch (error) {
+                alert('Error initializing database: ' + error.message);
+            }
+        });
+
+        async function showClassWiseReport() {
+            const filterSection = document.getElementById('filter-section');
+            const filterControls = document.getElementById('filter-controls');
+
+            filterSection.style.display = 'block';
+            document.getElementById('filter-title').textContent = 'Class-wise Report';
+
+            filterControls.innerHTML = `
+                <div class="form-group">
+                    <label class="form-label">Class Name</label>
+                    <input type="text" id="class-input" class="form-input" placeholder="e.g., Grade 10-A">
+                </div>
+                <button class="btn btn-success" onclick="generateClassReport()">Generate Report</button>
+            `;
+        }
+
+        async function showDateWiseReport() {
+            const filterSection = document.getElementById('filter-section');
+            const filterControls = document.getElementById('filter-controls');
+
+            filterSection.style.display = 'block';
+            document.getElementById('filter-title').textContent = 'Date-wise Report';
+
+            filterControls.innerHTML = `
+                <div class="form-group">
+                    <label class="form-label">Select Date</label>
+                    <input type="date" id="date-input" class="form-input">
+                </div>
+                <button class="btn btn-success" onclick="generateDateReport()">Generate Report</button>
+            `;
+        }
+
+        async function showStudentWiseReport() {
+            const filterSection = document.getElementById('filter-section');
+            const filterControls = document.getElementById('filter-controls');
+
+            filterSection.style.display = 'block';
+            document.getElementById('filter-title').textContent = 'Student-wise Report';
+
+            const students = await getAllStudents();
+
+            filterControls.innerHTML = `
+                <div class="form-group">
+                    <label class="form-label">Select Student</label>
+                    <select id="student-select" class="form-select">
+                        <option value="">Choose a student</option>
+                        ${students.map(s => `<option value="${s.id}">${s.name} (${s.rollNumber})</option>`).join('')}
+                    </select>
+                </div>
+                <button class="btn btn-success" onclick="generateStudentReport()">Generate Report</button>
+            `;
+        }
+
+        async function generateClassReport() {
+            const className = document.getElementById('class-input').value.trim();
+            if (!className) {
+                alert('Please enter a class name');
+                return;
+            }
+
+            try {
+                const students = await getStudentsByClass(className);
+                const allAttendance = await getAllAttendance();
+
+                const classAttendance = allAttendance.filter(a => a.className === className);
+
+                const reportContent = document.getElementById('report-content');
+                const reportResults = document.getElementById('report-results');
+                reportResults.style.display = 'block';
+
+                if (classAttendance.length === 0) {
+                    reportContent.innerHTML = '<div class="alert alert-warning">No attendance records found for this class</div>';
+                    return;
+                }
+
+                const studentStats = students.map(student => {
+                    const studentRecords = classAttendance.filter(a => a.studentId === student.id);
+                    const presentCount = studentRecords.filter(a => a.isPresent).length;
+                    const totalRecords = studentRecords.length;
+                    const percentage = totalRecords > 0 ? ((presentCount / totalRecords) * 100).toFixed(1) : 0;
+
+                    return {
+                        ...student,
+                        presentCount,
+                        totalRecords,
+                        percentage
+                    };
+                });
+
+                reportContent.innerHTML = `
+                    <div class="card">
+                        <h3>Class: ${className}</h3>
+                        <p>Total Students: ${students.length}</p>
+                        <table style="width: 100%; margin-top: var(--spacing-md); border-collapse: collapse;">
+                            <thead>
+                                <tr style="border-bottom: 2px solid var(--border-color);">
+                                    <th style="text-align: left; padding: var(--spacing-sm);">Roll No</th>
+                                    <th style="text-align: left; padding: var(--spacing-sm);">Name</th>
+                                    <th style="text-align: center; padding: var(--spacing-sm);">Present</th>
+                                    <th style="text-align: center; padding: var(--spacing-sm);">Total Days</th>
+                                    <th style="text-align: center; padding: var(--spacing-sm);">Percentage</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${studentStats.map(s => `
+                                    <tr style="border-bottom: 1px solid var(--border-color);">
+                                        <td style="padding: var(--spacing-sm);">${s.rollNumber}</td>
+                                        <td style="padding: var(--spacing-sm);">${s.name}</td>
+                                        <td style="text-align: center; padding: var(--spacing-sm);">${s.presentCount}</td>
+                                        <td style="text-align: center; padding: var(--spacing-sm);">${s.totalRecords}</td>
+                                        <td style="text-align: center; padding: var(--spacing-sm);">
+                                            <span style="color: ${s.percentage >= 75 ? 'var(--success)' : 'var(--error)'}; font-weight: 600;">
+                                                ${s.percentage}%
+                                            </span>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            } catch (error) {
+                alert('Error generating report: ' + error.message);
+            }
+        }
+
+        async function generateDateReport() {
+            const date = document.getElementById('date-input').value;
+            if (!date) {
+                alert('Please select a date');
+                return;
+            }
+
+            try {
+                const attendance = await getAttendanceByDate(date);
+
+                const reportContent = document.getElementById('report-content');
+                const reportResults = document.getElementById('report-results');
+                reportResults.style.display = 'block';
+
+                if (attendance.length === 0) {
+                    reportContent.innerHTML = '<div class="alert alert-warning">No attendance records found for this date</div>';
+                    return;
+                }
+
+                const presentCount = attendance.filter(a => a.isPresent).length;
+                const percentage = ((presentCount / attendance.length) * 100).toFixed(1);
+
+                reportContent.innerHTML = `
+                    <div class="card mb-md">
+                        <h3>Date: ${new Date(date).toLocaleDateString()}</h3>
+                        <div class="results-container mt-md">
+                            <div class="stat-card">
+                                <div class="stat-value">${attendance.length}</div>
+                                <div class="stat-label">Total Students</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" style="color: var(--success);">${presentCount}</div>
+                                <div class="stat-label">Present</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value">${percentage}%</div>
+                                <div class="stat-label">Attendance</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="results-container">
+                        ${attendance.map(a => `
+                            <div class="card" style="border-left: 4px solid ${a.isPresent ? 'var(--success)' : 'var(--error)'};">
+                                <h4>${a.studentName}</h4>
+                                <p class="text-muted">Roll: ${a.rollNumber}<br>Class: ${a.className}</p>
+                                <div class="badge" style="background: ${a.isPresent ? 'var(--success)' : 'var(--error)'}; color: white; width: 100%; text-align: center; margin-top: var(--spacing-sm);">
+                                    ${a.isPresent ? '✓ PRESENT' : '✗ ABSENT'}
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } catch (error) {
+                alert('Error generating report: ' + error.message);
+            }
+        }
+
+        async function generateStudentReport() {
+            const studentId = parseInt(document.getElementById('student-select').value);
+            if (!studentId) {
+                alert('Please select a student');
+                return;
+            }
+
+            try {
+                const student = await getStudent(studentId);
+                const attendance = await getAttendanceByStudent(studentId);
+
+                const reportContent = document.getElementById('report-content');
+                const reportResults = document.getElementById('report-results');
+                reportResults.style.display = 'block';
+
+                if (attendance.length === 0) {
+                    reportContent.innerHTML = '<div class="alert alert-warning">No attendance records found for this student</div>';
+                    return;
+                }
+
+                const presentCount = attendance.filter(a => a.isPresent).length;
+                const percentage = ((presentCount / attendance.length) * 100).toFixed(1);
+
+                reportContent.innerHTML = `
+                    <div class="card">
+                        <div style="display: flex; gap: var(--spacing-md); align-items: center; margin-bottom: var(--spacing-md);">
+                            <img src="${student.photoURL}" alt="${student.name}" style="width: 100px; height: 100px; border-radius: 50%; object-fit: cover;">
+                            <div>
+                                <h3>${student.name}</h3>
+                                <p class="text-muted">Roll: ${student.rollNumber}<br>Class: ${student.className}</p>
+                            </div>
+                        </div>
+                        <div class="results-container">
+                            <div class="stat-card">
+                                <div class="stat-value">${attendance.length}</div>
+                                <div class="stat-label">Total Days</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" style="color: var(--success);">${presentCount}</div>
+                                <div class="stat-label">Present</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" style="color: var(--error);">${attendance.length - presentCount}</div>
+                                <div class="stat-label">Absent</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" style="color: ${percentage >= 75 ? 'var(--success)' : 'var(--error)'};">${percentage}%</div>
+                                <div class="stat-label">Attendance</div>
+                            </div>
+                        </div>
+                        <h4 class="mt-lg mb-sm">Attendance History</h4>
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="border-bottom: 2px solid var(--border-color);">
+                                    <th style="text-align: left; padding: var(--spacing-sm);">Date</th>
+                                    <th style="text-align: center; padding: var(--spacing-sm);">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${attendance.map(a => `
+                                    <tr style="border-bottom: 1px solid var(--border-color);">
+                                        <td style="padding: var(--spacing-sm);">${new Date(a.date).toLocaleDateString()}</td>
+                                        <td style="text-align: center; padding: var(--spacing-sm);">
+                                            <span style="color: ${a.isPresent ? 'var(--success)' : 'var(--error)'}; font-weight: 600;">
+                                                ${a.isPresent ? '✓ Present' : '✗ Absent'}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            } catch (error) {
+                alert('Error generating report: ' + error.message);
+            }
+        }
+
+        async function getAllAttendance() {
+            const tx = db.transaction('attendance', 'readonly');
+            const store = tx.objectStore('attendance');
+            return new Promise((resolve, reject) => {
+                const request = store.getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+    </script>
+</body>
+
+</html>
